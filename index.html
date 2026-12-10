@@ -20,6 +20,7 @@
 :root{--display:"Schibsted Grotesk","Helvetica Neue",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--hand:"Caveat","Bradley Hand","Segoe Print",cursive}
 *{box-sizing:border-box}
 html,body{margin:0}
+html{scrollbar-gutter:stable}
 body{background:var(--paper);color:var(--text);font-family:var(--display);font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
 a{color:var(--ink)}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
@@ -616,8 +617,8 @@ let p=0,v=0,T=0,last=performance.now();
 /* progress comes from how far the page has scrolled, never from where the stage happens to sit on load */
 const root=document.documentElement;
 let io=null;
-/* scrolling plays the diagram, and scrolling back up undoes it. On wide screens the page holds still while it runs. */
-let played=false, freezeY=0, freezeUntil=0;
+/* scrolling plays the diagram, and scrolling back up undoes it. On wide screens the page locks while it runs. */
+let played=false;
 function paintT(){ lr.classList.toggle('act',T<.5); ld.classList.toggle('act',T>=.5); progF.style.width=(T*100)+'%'; }
 function play(){ if(played) return; played=true; T=1; paintT(); }
 function undo(){ if(!played) return; played=false; T=0; paintT(); }
@@ -631,39 +632,59 @@ function layout(){
 }
 layout(); paintT();
 const wide=()=>innerWidth>=981 && root.classList.contains('pinned');
-/* the furthest the page can be scrolled with the whole diagram still on screen */
-function fullY(){ return Math.max(0, st.getBoundingClientRect().top+scrollY-69-12); }
-const LOCK=1300;
-const frozen=()=>performance.now()<freezeUntil;
-function freeze(y){ freezeY=y; freezeUntil=performance.now()+LOCK; if(Math.abs(scrollY-y)>1) scrollTo(0,y); }
-let prevY=scrollY;
-function onWheelish(ev,dir){
-  if(!wide()) return;
-  if(frozen()){ if(ev.cancelable) ev.preventDefault(); return; }
-  const f=fullY();
-  if(dir>0 && !played && scrollY<=f+1){ play(); freeze(scrollY); if(ev.cancelable) ev.preventDefault(); }
+/* the furthest down the page can sit with the whole diagram on screen */
+function fullY(){ return Math.max(0, Math.round(st.getBoundingClientRect().top+scrollY-69-12)); }
+const jump=y=>{ if(Math.abs(scrollY-y)>1) window.scrollTo({top:y,behavior:'instant'}); };
+/* the lock: overflow hidden stops wheels, trackpads, keys and the scrollbar alike.
+   It lasts at least as long as the animation, and until the trackpad's leftover momentum has died out, but never past 2.5s. */
+let locked=false, lockMin=0, lockMax=0, lastWheel=0;
+function lock(){
+  const now=performance.now(); locked=true; lockMin=now+1250; lockMax=now+2500;
+  root.style.overflow='hidden';
+  (function check(){ const t=performance.now();
+    if(t>=lockMax || (t>=lockMin && t-lastWheel>=180)){ locked=false; root.style.overflow=''; return; }
+    requestAnimationFrame(check); })();
 }
-addEventListener('wheel',ev=>onWheelish(ev,Math.sign(ev.deltaY)),{passive:false});
+function stepDown(ev){
+  if(!played && scrollY<=fullY()+1){ ev.preventDefault(); play(); lock(); return true; }
+  return false;
+}
+function stepUp(ev,amount){
+  const f=fullY();
+  if(played && scrollY-amount<=f+1){ ev.preventDefault(); jump(Math.min(scrollY,f)); undo(); lock(); return true; }
+  return false;
+}
+addEventListener('wheel',ev=>{
+  lastWheel=performance.now();
+  if(locked){ ev.preventDefault(); return; }
+  if(!wide()) return;
+  if(ev.deltaY>0) stepDown(ev); else if(ev.deltaY<0) stepUp(ev,Math.abs(ev.deltaY)*(ev.deltaMode===1?40:1));
+},{passive:false});
 addEventListener('keydown',ev=>{
-  if(/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  const down=['ArrowDown','PageDown',' ','Spacebar'].includes(ev.key) && !ev.shiftKey, up=['ArrowUp','PageUp','Home'].includes(ev.key)||(ev.key===' '&&ev.shiftKey);
-  if(down) onWheelish(ev,1); else if(up && wide() && frozen()) ev.preventDefault();
+  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if(locked){ if(['ArrowDown','ArrowUp','PageDown','PageUp',' ','Spacebar','Home','End'].includes(ev.key)) ev.preventDefault(); return; }
+  if(!wide()) return;
+  if(['ArrowDown','PageDown'].includes(ev.key) || (ev.key===' '&&!ev.shiftKey)) stepDown(ev);
+  else if(ev.key==='ArrowUp') stepUp(ev,60);
+  else if(ev.key==='PageUp' || (ev.key===' '&&ev.shiftKey)) stepUp(ev,innerHeight*.8);
+  else if(ev.key==='Home') stepUp(ev,1e9);
 });
+/* anything the wheel and keys missed (dragging the scrollbar, a touch screen) is caught here */
+let prevY=scrollY;
 addEventListener('scroll',()=>{
-  let y=scrollY;
+  const y=scrollY;
   if(wide()){
-    if(frozen()){ if(Math.abs(y-freezeY)>1) scrollTo(0,freezeY); prevY=freezeY; return; }
-    const f=fullY();
-    /* going down past the diagram before it ran (scrollbar, keys, a jump): hold and play */
-    if(!played && prevY<=f+1 && y>f+1){ play(); freeze(prevY); return; }
-    /* coming back up: stop where the whole diagram is on screen and undo it */
-    if(played && prevY>f+1 && y<=f+1){ undo(); freeze(f); prevY=f; return; }
+    if(!locked){
+      const f=fullY();
+      if(!played && prevY<=f+1 && y>f+1){ jump(prevY); play(); lock(); return; }
+      if(played && prevY>f+1 && y<=f+1){ jump(f); undo(); lock(); prevY=f; return; }
+    }
   } else {
     const r=st.getBoundingClientRect();
     if(!played && r.top<innerHeight*.45 && r.bottom>innerHeight*.3) play();
     else if(played && y<prevY && r.top>innerHeight*.75) undo();
   }
-  prevY=y;
+  prevY=scrollY;
 },{passive:true});
 /* a frame that cannot scroll: play once the diagram has been on screen a moment */
 if('IntersectionObserver' in window){
