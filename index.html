@@ -150,11 +150,12 @@ h1{font-weight:700;font-size:clamp(40px,4.3vw,62px);line-height:1.02;letter-spac
 }
 @media (min-width:1700px){.wrap{max-width:1360px}.stage{height:640px}}
 /* scroll-driven devise */
+@media (max-width:420px){.tele .big{font-size:15px}.tele div+div{padding-left:8px}}
 @media (max-width:639px){.stage .big{font-size:20px}.tele .big{font-size:17px}.ph{font-size:9px}.chk{font-size:10px}.json{font-size:10px;padding:8px 10px}.sticky{font-size:21px;padding:12px}.panel{padding:10px 11px}}
 .prog{display:block;width:56px;height:4px;border-radius:99px;background:var(--line);overflow:hidden}
 .prog span{display:block;height:100%;width:0;background:var(--ink);border-radius:99px}
 .pin{position:relative}
-.stage{height:min(580px,calc(100vh - 120px));min-height:460px}
+.stage{height:min(580px,calc(100vh - 120px));height:min(580px,calc(100svh - 110px));min-height:440px}
 .pinned .pin{height:calc(100vh - 69px + 530px)}
 .spinned .spin{height:calc(var(--sh,580px) + 530px)}
 .spinned .stage{position:sticky;top:85px}
@@ -620,6 +621,7 @@ function setMode(){
   const scrollable=root.scrollHeight>innerHeight+40;
   if(!scrollable){ mode='visible'; return; }
   const side=innerWidth>=981, avail=innerHeight-69-58;
+  if(innerWidth<640){ return spinOrScroll(); }   /* phones: pin the diagram alone so it keeps its full size */
   root.classList.add('pinned');              /* measure the text column in its pinned layout */
   const th=document.querySelector('.hero-l').offsetHeight;
   const stH=Math.min(580, side?avail:avail-th-22);
@@ -629,6 +631,9 @@ function setMode(){
     if(hw.offsetHeight<=innerHeight-69+1){ mode='pin'; s0=0; return; }
   }
   root.classList.remove('pinned'); root.style.removeProperty('--stH');
+  spinOrScroll();
+}
+function spinOrScroll(){
   root.style.setProperty('--sh',st.offsetHeight+'px');
   if(innerHeight>=st.offsetHeight+100){ root.classList.add('spinned'); mode='spin'; s0=Math.max(0,spin.getBoundingClientRect().top+scrollY-85); return; }
   mode='scroll'; const top=st.getBoundingClientRect().top+scrollY; s0=Math.max(0,top-innerHeight*.55);
@@ -646,7 +651,34 @@ if('IntersectionObserver' in window){
   io.observe(st);
 }
 addEventListener('resize',()=>{const n=pickL(); if(n!==L){L=n; pcs.forEach(p=>{p.cfg=L[p.el.dataset.k]; p.el.style.width=p.cfg.w+'%'; p.el.style.height=p.cfg.h+'%';});}});
-addEventListener('scroll',readScroll,{passive:true}); addEventListener('resize',()=>{setMode(); readScroll();}); readScroll();
+/* a fast scroll stops where the diagram finishes devising; the next scroll moves on */
+function dist(){ return mode==='pin'||mode==='spin'?520:Math.min(420,st.offsetHeight*.7); }
+let prevY=scrollY, hold=false, heldAt=0, lastIn=-1e9;
+function stopY(){ return s0+dist(); }
+function onScroll(){
+  let y=scrollY;
+  if(mode!=='visible'){
+    const e=stopY(), now=performance.now();
+    if(!hold && prevY<e-1 && y>e+1 && now-lastIn<1200){ hold=true; heldAt=now; }
+    if(hold && y>e){ scrollTo(0,e); y=e; }
+  }
+  prevY=y; readScroll();
+}
+function release(now){ if(hold && now-heldAt>180) hold=false; }
+addEventListener('wheel',ev=>{
+  const now=performance.now();
+  if(hold){ if(now-lastIn>240) release(now); if(hold && ev.deltaY>0) ev.preventDefault(); }
+  lastIn=now;
+},{passive:false});
+addEventListener('touchstart',()=>{ const now=performance.now(); release(now); lastIn=now; },{passive:true});
+addEventListener('touchmove',()=>{ lastIn=performance.now(); },{passive:true});
+addEventListener('keydown',ev=>{ if(['ArrowDown','PageDown','End',' ','Spacebar'].includes(ev.key)){ const now=performance.now(); release(now); lastIn=now; } });
+addEventListener('pointerup',()=>release(performance.now()));
+/* a phone's address bar showing or hiding changes only the height: keep the layout, or the diagram jumps mid-scroll */
+let lastW=innerWidth;
+addEventListener('scroll',onScroll,{passive:true});
+addEventListener('resize',()=>{ if(innerWidth===lastW && matchMedia('(pointer:coarse)').matches){ readScroll(); return; } lastW=innerWidth; setMode(); readScroll(); });
+readScroll();
 function frame(now){
   const dt=Math.min(.033,(now-last)/1000); last=now;
   if(RM){p=T;v=0;} else { const a=170*(T-p)-22*v; v+=a*dt; p+=v*dt; }
