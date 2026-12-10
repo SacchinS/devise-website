@@ -616,12 +616,12 @@ let p=0,v=0,T=0,last=performance.now();
 /* progress comes from how far the page has scrolled, never from where the stage happens to sit on load */
 const root=document.documentElement;
 let io=null;
-/* the diagram devises on its own once triggered: the first scroll on a wide screen, or coming into view on a phone */
-let played=false, lockUntil=0;
+/* scrolling plays the diagram, and scrolling back up undoes it. On wide screens the page holds still while it runs. */
+let played=false, freezeY=0, freezeUntil=0;
 function paintT(){ lr.classList.toggle('act',T<.5); ld.classList.toggle('act',T>=.5); progF.style.width=(T*100)+'%'; }
 function play(){ if(played) return; played=true; T=1; paintT(); }
+function undo(){ if(!played) return; played=false; T=0; paintT(); }
 function layout(){
-  /* wide screens: hero fills the window with the text beside the diagram, sized to fit */
   root.classList.remove('pinned');
   if(innerWidth<981) return;
   root.classList.add('pinned');
@@ -630,23 +630,46 @@ function layout(){
   root.style.setProperty('--stH',stH+'px');
 }
 layout(); paintT();
-const atTop=()=>scrollY<40 && innerWidth>=981;
-/* the first downward scroll at the top plays the animation and is held for about a second, so it can't fly past it */
+const wide=()=>innerWidth>=981 && root.classList.contains('pinned');
+/* the furthest the page can be scrolled with the whole diagram still on screen */
+function fullY(){ return Math.max(0, st.getBoundingClientRect().top+scrollY-69-12); }
 const LOCK=1300;
-function trigger(ev){
-  if(played){ if(performance.now()<lockUntil && ev && ev.cancelable) ev.preventDefault(); return; }
-  if(!atTop()) return;
-  play(); lockUntil=performance.now()+LOCK;
-  if(ev && ev.cancelable) ev.preventDefault();
+const frozen=()=>performance.now()<freezeUntil;
+function freeze(y){ freezeY=y; freezeUntil=performance.now()+LOCK; if(Math.abs(scrollY-y)>1) scrollTo(0,y); }
+let prevY=scrollY;
+function onWheelish(ev,dir){
+  if(!wide()) return;
+  if(frozen()){ if(ev.cancelable) ev.preventDefault(); return; }
+  const f=fullY();
+  if(dir>0 && !played && scrollY<=f+1){ play(); freeze(scrollY); if(ev.cancelable) ev.preventDefault(); }
 }
-addEventListener('wheel',ev=>{ if(ev.deltaY>0) trigger(ev); },{passive:false});
-addEventListener('keydown',ev=>{ if(['ArrowDown','PageDown',' ','Spacebar'].includes(ev.key) && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) trigger(ev); });
-/* phones, and anyone who reaches the diagram another way: play once most of it is on screen */
+addEventListener('wheel',ev=>onWheelish(ev,Math.sign(ev.deltaY)),{passive:false});
+addEventListener('keydown',ev=>{
+  if(/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const down=['ArrowDown','PageDown',' ','Spacebar'].includes(ev.key) && !ev.shiftKey, up=['ArrowUp','PageUp','Home'].includes(ev.key)||(ev.key===' '&&ev.shiftKey);
+  if(down) onWheelish(ev,1); else if(up && wide() && frozen()) ev.preventDefault();
+});
+addEventListener('scroll',()=>{
+  let y=scrollY;
+  if(wide()){
+    if(frozen()){ if(Math.abs(y-freezeY)>1) scrollTo(0,freezeY); prevY=freezeY; return; }
+    const f=fullY();
+    /* going down past the diagram before it ran (scrollbar, keys, a jump): hold and play */
+    if(!played && prevY<=f+1 && y>f+1){ play(); freeze(prevY); return; }
+    /* coming back up: stop where the whole diagram is on screen and undo it */
+    if(played && prevY>f+1 && y<=f+1){ undo(); freeze(f); prevY=f; return; }
+  } else {
+    const r=st.getBoundingClientRect();
+    if(!played && r.top<innerHeight*.45 && r.bottom>innerHeight*.3) play();
+    else if(played && y<prevY && r.top>innerHeight*.75) undo();
+  }
+  prevY=y;
+},{passive:true});
+/* a frame that cannot scroll: play once the diagram has been on screen a moment */
 if('IntersectionObserver' in window){
-  io=new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.intersectionRatio>=.6 && (scrollY>40 || innerWidth<981 || root.scrollHeight<=innerHeight+40)){ setTimeout(play, scrollY>40?150:900); } }); },{threshold:[0,.6,1]});
+  io=new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.intersectionRatio>=.6 && root.scrollHeight<=innerHeight+40) setTimeout(play,900); }); },{threshold:[0,.6,1]});
   io.observe(st);
 }
-addEventListener('scroll',()=>{ if(!played && scrollY>40){ const r=st.getBoundingClientRect(); if(r.top<innerHeight*.5 && r.bottom>0) play(); } },{passive:true});
 addEventListener('resize',()=>{const n=pickL(); if(n!==L){L=n; pcs.forEach(p=>{p.cfg=L[p.el.dataset.k]; p.el.style.width=p.cfg.w+'%'; p.el.style.height=p.cfg.h+'%';});}});
 let lastW=innerWidth;
 addEventListener('resize',()=>{ if(innerWidth===lastW && matchMedia('(pointer:coarse)').matches) return; lastW=innerWidth; layout(); });
