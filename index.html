@@ -151,12 +151,13 @@ h1{font-weight:700;font-size:clamp(40px,4.3vw,62px);line-height:1.02;letter-spac
 @media (min-width:1700px){.wrap{max-width:1360px}.stage{height:640px}}
 /* scroll-driven devise */
 @media (max-width:420px){.tele .big{font-size:15px}.tele div+div{padding-left:8px}}
+@media (max-width:420px){.tele .big{font-size:15px}.tele div+div{padding-left:8px}}
 @media (max-width:639px){.stage .big{font-size:20px}.tele .big{font-size:17px}.ph{font-size:9px}.chk{font-size:10px}.json{font-size:10px;padding:8px 10px}.sticky{font-size:21px;padding:12px}.panel{padding:10px 11px}}
 .prog{display:block;width:56px;height:4px;border-radius:99px;background:var(--line);overflow:hidden}
 .prog span{display:block;height:100%;width:0;background:var(--ink);border-radius:99px}
 .pin{position:relative}
 .stage{height:min(580px,calc(100vh - 120px));height:min(580px,calc(100svh - 110px));min-height:440px}
-.pinned .pin{height:calc(100vh - 69px + 530px)}
+.pinned .pin{min-height:calc(100vh - 69px)}
 .spinned .spin{height:calc(var(--sh,580px) + 530px)}
 .spinned .stage{position:sticky;top:85px}
 .pinned .stage{height:var(--stH)!important;min-height:0}
@@ -614,74 +615,44 @@ const lat=document.getElementById('lat'); setInterval(()=>{lat.textContent=(12+M
 let p=0,v=0,T=0,last=performance.now();
 /* progress comes from how far the page has scrolled, never from where the stage happens to sit on load */
 const root=document.documentElement;
-let mode='scroll', s0=0, io=null;
-const spin=document.getElementById('spin');
-function setMode(){
-  root.classList.remove('pinned','spinned'); root.style.removeProperty('--stH');
-  const scrollable=root.scrollHeight>innerHeight+40;
-  if(!scrollable){ mode='visible'; return; }
-  const side=innerWidth>=981, avail=innerHeight-69-58;
-  if(innerWidth<640){ return spinOrScroll(); }   /* phones: pin the diagram alone so it keeps its full size */
-  root.classList.add('pinned');              /* measure the text column in its pinned layout */
-  const th=document.querySelector('.hero-l').offsetHeight;
-  const stH=Math.min(580, side?avail:avail-th-22);
-  if(stH>=(side?380:320)){
-    root.style.setProperty('--stH',stH+'px');
-    const hw=document.querySelector('#hero .wrap');
-    if(hw.offsetHeight<=innerHeight-69+1){ mode='pin'; s0=0; return; }
-  }
-  root.classList.remove('pinned'); root.style.removeProperty('--stH');
-  spinOrScroll();
-}
-function spinOrScroll(){
-  root.style.setProperty('--sh',st.offsetHeight+'px');
-  if(innerHeight>=st.offsetHeight+100){ root.classList.add('spinned'); mode='spin'; s0=Math.max(0,spin.getBoundingClientRect().top+scrollY-85); return; }
-  mode='scroll'; const top=st.getBoundingClientRect().top+scrollY; s0=Math.max(0,top-innerHeight*.55);
-}
+let io=null;
+/* the diagram devises on its own once triggered: the first scroll on a wide screen, or coming into view on a phone */
+let played=false, lockUntil=0;
 function paintT(){ lr.classList.toggle('act',T<.5); ld.classList.toggle('act',T>=.5); progF.style.width=(T*100)+'%'; }
-function readScroll(){
-  if(mode==='visible') return;
-  T=clamp((scrollY-s0)/(mode==='pin'||mode==='spin'?520:Math.min(420,st.offsetHeight*.7)),0,1);
-  paintT();
+function play(){ if(played) return; played=true; T=1; paintT(); }
+function layout(){
+  /* wide screens: hero fills the window with the text beside the diagram, sized to fit */
+  root.classList.remove('pinned');
+  if(innerWidth<981) return;
+  root.classList.add('pinned');
+  const stH=Math.min(580, innerHeight-69-58);
+  if(stH<380){ root.classList.remove('pinned'); return; }
+  root.style.setProperty('--stH',stH+'px');
 }
-setMode();
-/* the page cannot scroll itself (its frame grows to fit it): devise once the stage is in view */
+layout(); paintT();
+const atTop=()=>scrollY<40 && innerWidth>=981;
+/* the first downward scroll at the top plays the animation and is held for about a second, so it can't fly past it */
+const LOCK=1300;
+function trigger(ev){
+  if(played){ if(performance.now()<lockUntil && ev && ev.cancelable) ev.preventDefault(); return; }
+  if(!atTop()) return;
+  play(); lockUntil=performance.now()+LOCK;
+  if(ev && ev.cancelable) ev.preventDefault();
+}
+addEventListener('wheel',ev=>{ if(ev.deltaY>0) trigger(ev); },{passive:false});
+addEventListener('keydown',ev=>{ if(['ArrowDown','PageDown',' ','Spacebar'].includes(ev.key) && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) trigger(ev); });
+/* phones, and anyone who reaches the diagram another way: play once most of it is on screen */
 if('IntersectionObserver' in window){
-  io=new IntersectionObserver(es=>{ if(mode!=='visible') return; es.forEach(e=>{ clearTimeout(window.__dv); if(e.intersectionRatio>.6){ window.__dv=setTimeout(()=>{T=1;paintT();},900); } else { T=0; paintT(); } }); },{threshold:[0,.6,1]});
+  io=new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.intersectionRatio>=.6 && (scrollY>40 || innerWidth<981 || root.scrollHeight<=innerHeight+40)){ setTimeout(play, scrollY>40?150:900); } }); },{threshold:[0,.6,1]});
   io.observe(st);
 }
+addEventListener('scroll',()=>{ if(!played && scrollY>40){ const r=st.getBoundingClientRect(); if(r.top<innerHeight*.5 && r.bottom>0) play(); } },{passive:true});
 addEventListener('resize',()=>{const n=pickL(); if(n!==L){L=n; pcs.forEach(p=>{p.cfg=L[p.el.dataset.k]; p.el.style.width=p.cfg.w+'%'; p.el.style.height=p.cfg.h+'%';});}});
-/* a fast scroll stops where the diagram finishes devising; the next scroll moves on */
-function dist(){ return mode==='pin'||mode==='spin'?520:Math.min(420,st.offsetHeight*.7); }
-let prevY=scrollY, hold=false, heldAt=0, lastIn=-1e9;
-function stopY(){ return s0+dist(); }
-function onScroll(){
-  let y=scrollY;
-  if(mode!=='visible'){
-    const e=stopY(), now=performance.now();
-    if(!hold && prevY<e-1 && y>e+1 && now-lastIn<1200){ hold=true; heldAt=now; }
-    if(hold && y>e){ scrollTo(0,e); y=e; }
-  }
-  prevY=y; readScroll();
-}
-function release(now){ if(hold && now-heldAt>180) hold=false; }
-addEventListener('wheel',ev=>{
-  const now=performance.now();
-  if(hold){ if(now-lastIn>240) release(now); if(hold && ev.deltaY>0) ev.preventDefault(); }
-  lastIn=now;
-},{passive:false});
-addEventListener('touchstart',()=>{ const now=performance.now(); release(now); lastIn=now; },{passive:true});
-addEventListener('touchmove',()=>{ lastIn=performance.now(); },{passive:true});
-addEventListener('keydown',ev=>{ if(['ArrowDown','PageDown','End',' ','Spacebar'].includes(ev.key)){ const now=performance.now(); release(now); lastIn=now; } });
-addEventListener('pointerup',()=>release(performance.now()));
-/* a phone's address bar showing or hiding changes only the height: keep the layout, or the diagram jumps mid-scroll */
 let lastW=innerWidth;
-addEventListener('scroll',onScroll,{passive:true});
-addEventListener('resize',()=>{ if(innerWidth===lastW && matchMedia('(pointer:coarse)').matches){ readScroll(); return; } lastW=innerWidth; setMode(); readScroll(); });
-readScroll();
+addEventListener('resize',()=>{ if(innerWidth===lastW && matchMedia('(pointer:coarse)').matches) return; lastW=innerWidth; layout(); });
 function frame(now){
   const dt=Math.min(.033,(now-last)/1000); last=now;
-  if(RM){p=T;v=0;} else { const a=170*(T-p)-22*v; v+=a*dt; p+=v*dt; }
+  if(RM){p=T;v=0;} else { const a=14*(T-p)-7.5*v; v+=a*dt; p+=v*dt; }
   pcs.forEach(s=>{ const q=clamp((p-s.d)/(1-.21),0,1), e=ease(q), [rx,ry,rr]=s.cfg.raw, [dx,dy,dr]=s.cfg.dev;
     s.el.style.left=lerp(rx,dx,e)+'%'; s.el.style.top=lerp(ry,dy,e)+'%';
     if(!RM){ for(const ax of ['x','y']){ const k='r'+ax, vk='v'+ax, t='t'+ax; s[vk]+=(200*(s[t]*(1-q)-s[k])-18*s[vk])*dt; s[k]+=s[vk]*dt; } }
