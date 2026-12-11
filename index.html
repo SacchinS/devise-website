@@ -637,21 +637,32 @@ function fullY(){ const r=st.getBoundingClientRect(); return Math.max(0, Math.ro
 const jump=y=>{ if(Math.abs(scrollY-y)>1) window.scrollTo({top:y,behavior:'instant'}); };
 /* the lock: overflow hidden stops wheels, trackpads, keys and the scrollbar alike.
    It lasts at least as long as the animation, and until the trackpad's leftover momentum has died out, but never past 2.5s. */
-/* while the diagram plays or undoes, scrolling slows to a crawl instead of stopping, so the page keeps moving smoothly */
-const SLOW=1300, RATE=.12;
-let slowUntil=0, carry=0;
-const slowing=()=>performance.now()<slowUntil;
-function slowDown(){ slowUntil=performance.now()+SLOW; carry=0; }
-function damp(ev,dy){ ev.preventDefault(); carry+=dy*RATE; const step=Math.trunc(carry); carry-=step; if(step) window.scrollBy(0,step); }
+/* laptops and desktops: while the diagram plays or undoes, the page holds still.
+   Only the wheel and keys are stopped (nothing is pulled back), so there is no jitter.
+   The hold lasts until the animation finishes and the trackpad's leftover momentum has stopped, at most 1.8s. */
+let holdMin=0, holdMax=0, lastWheel=0;
+const holding=()=>{ const t=performance.now(); return t<holdMax && (t<holdMin || t-lastWheel<150); };
+function hold(){ const t=performance.now(); holdMin=t+1150; holdMax=t+1800; }
 addEventListener('wheel',ev=>{
   const dy=ev.deltaY*(ev.deltaMode===1?40:ev.deltaMode===2?innerHeight:1);
-  if(wide() && !slowing()){
-    const f=fullY();
-    if(dy>0 && !played && scrollY<=f+1){ play(); slowDown(); }
-    else if(dy<0 && played && scrollY+dy<=f+1){ undo(); slowDown(); }
-  }
-  if(slowing()) damp(ev,dy);
+  const wasHolding=holding(); lastWheel=performance.now();
+  if(wasHolding){ ev.preventDefault(); return; }
+  if(!wide()) return;
+  const f=fullY();
+  if(dy>0 && !played && scrollY<=f+1){ play(); hold(); ev.preventDefault(); }
+  else if(dy<0 && played && scrollY+dy<=f+1){ undo(); hold(); ev.preventDefault(); }
 },{passive:false});
+addEventListener('keydown',ev=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  const keys=['ArrowDown','ArrowUp','PageDown','PageUp',' ','Spacebar','Home','End'];
+  if(!keys.includes(ev.key)) return;
+  if(holding()){ ev.preventDefault(); return; }
+  if(!wide()) return;
+  const down=['ArrowDown','PageDown','End'].includes(ev.key)||(ev.key===' '&&!ev.shiftKey), f=fullY();
+  if(down && !played && scrollY<=f+1){ play(); hold(); ev.preventDefault(); }
+  else if(!down && played && scrollY<=f+innerHeight){ const amt=ev.key==='ArrowUp'?60:ev.key==='Home'?1e9:innerHeight*.8; if(scrollY-amt<=f+1){ undo(); hold(); ev.preventDefault(); } }
+});
+const slowing=holding;
 /* the scrollbar, keys and touch screens: play or undo when the diagram's trigger line is crossed, no slowing */
 let prevY=scrollY;
 addEventListener('scroll',()=>{
