@@ -661,9 +661,10 @@ addEventListener('scroll',()=>{
     if(!played && prevY<=f+1 && y>f+1 && !slowing()) play();
     else if(played && prevY>f+1 && y<=f+1 && !slowing()) undo();
   } else {
-    /* phones and tablets: plays as the diagram comes into view, undoes once you scroll back up above most of it */
+    /* phones and tablets: the raw sketch stays until the whole diagram is on screen (its top near the header),
+       then it plays. Scrolling back up past most of it undoes it, so the sketch is there again on the way down. */
     const r=st.getBoundingClientRect();
-    if(!played && y>prevY && r.top<innerHeight*.5) play();
+    if(!played && y>prevY && (r.top<=69+40 || r.bottom<innerHeight*.5)) play();
     else if(played && y<prevY && r.top>innerHeight*.62) undo();
   }
   prevY=y;
