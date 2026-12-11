@@ -711,8 +711,19 @@ function guard(){
 /* phones and tablets: the same hold. overflow:hidden stops a fling where it is, and a finger drag is ignored,
    so the page never gets pulled back and never jitters. It lets go the moment the animation settles. */
 function touchHold(){
-  hold(); root.style.overflow='hidden';
-  (function check(){ if(holding()) return requestAnimationFrame(check); root.style.overflow=''; })();
+  /* iPhones ignore overflow:hidden on a fling that's already moving. Pinning the page body in place
+     (position:fixed, offset by the scroll) stops it dead on every phone. The header is pinned alongside it
+     so it stays visible, and when the hold ends the page is put back exactly where it was. */
+  hold();
+  const y=scrollY, b=document.body, hd=document.querySelector('header.top');
+  b.style.position='fixed'; b.style.top=(-y)+'px'; b.style.left='0'; b.style.right='0'; b.style.width='100%';
+  if(hd){ b.style.paddingTop=hd.offsetHeight+'px'; hd.style.position='fixed'; hd.style.top='0'; hd.style.left='0'; hd.style.right='0'; }
+  (function check(){
+    if(holding()) return requestAnimationFrame(check);
+    b.style.position=b.style.top=b.style.left=b.style.right=b.style.width=b.style.paddingTop='';
+    if(hd) hd.style.position=hd.style.top=hd.style.left=hd.style.right='';
+    window.scrollTo({top:y,behavior:'instant'}); prevY=y;
+  })();
 }
 function onTouch(ev){ if(!wide() && holding() && ev.cancelable) ev.preventDefault(); }
 guard();
