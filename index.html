@@ -165,7 +165,7 @@ h1{font-weight:700;font-size:clamp(40px,4.3vw,62px);line-height:1.02;letter-spac
 .pin{position:relative}
 .stage{height:min(580px,calc(100vh - 120px));height:min(580px,calc(100svh - 110px));min-height:440px}
 .pinned .pin{min-height:calc(100vh - 69px)}
-.spinned .spin{height:calc(var(--sh,580px) + 530px)}
+.spinned .spin{height:calc(var(--sh,580px) + 70vh);height:calc(var(--sh,580px) + 70svh)}
 .spinned .stage{position:sticky;top:85px}
 .pinned .stage{height:var(--stH)!important;min-height:0}
 .stage .panel{overflow:hidden}
@@ -634,8 +634,8 @@ function paintT(){ lr.classList.toggle('act',T<.5); ld.classList.toggle('act',T>
 function play(){ if(played) return; played=true; T=1; paintT(); kick(); }
 function undo(){ if(!played) return; played=false; T=0; paintT(); kick(); }
 function layout(){
-  root.classList.remove('pinned');
-  if(innerWidth<981) return;
+  root.classList.remove('pinned','spinned');
+  if(innerWidth<981){ root.classList.add('spinned'); root.style.setProperty('--sh',st.offsetHeight+'px'); return; }
   root.classList.add('pinned');
   const stH=Math.min(580, innerHeight-69-58);
   if(stH<380){ root.classList.remove('pinned'); return; }
@@ -647,7 +647,8 @@ const wide=()=>innerWidth>=981 && root.classList.contains('pinned');
    Above it the diagram counts as on screen, so scrolling back up undoes it well before the very top. */
 /* the diagram's position on the page, measured once per layout instead of on every scroll */
 let stTop=0, stH=0;
-function measure(){ const r=st.getBoundingClientRect(); stTop=r.top+scrollY; stH=r.height; }
+const spinEl=document.getElementById('spin'); let spTop=0, spH=0;
+function measure(){ const r=st.getBoundingClientRect(); stTop=r.top+scrollY; stH=r.height; const q=spinEl.getBoundingClientRect(); spTop=q.top+scrollY; spH=q.height; }
 function fullY(){ return Math.max(0, Math.round(stTop-69+stH*.35)); }
 measure(); addEventListener('load',measure); if(document.fonts) document.fonts.ready.then(measure);
 const jump=y=>{ if(Math.abs(scrollY-y)>1) window.scrollTo({top:y,behavior:'instant'}); };
@@ -689,43 +690,21 @@ addEventListener('scroll',()=>{
     if(!played && prevY<=f+1 && y>f+1 && !slowing()) play();
     else if(played && prevY>f+1 && y<=f+1 && !slowing()) undo();
   } else {
-    /* phones and tablets: the raw sketch stays until the whole diagram is on screen (its top near the header),
-       then it plays and holds. Scrolling back up until the whole diagram is on screen again undoes it and holds. */
-    const rt=stTop-y, rb=rt+stH, r={top:rt,bottom:rb}, inView=rb>innerHeight*.5 && rt<innerHeight*.5;
-    if(!holding()){
-      if(!played && y>prevY && r.top<=69+40 && inView){ play(); touchHold(); }
-      else if(!played && y>prevY && r.bottom<innerHeight*.5) play();          /* flung far past it: just switch, no hold */
-      else if(played && y<prevY && r.top>=69-10 && r.top<innerHeight*.5){ undo(); touchHold(); }
-      else if(played && y<prevY && r.top>=innerHeight*.5) undo();
-    }
+    /* the diagram sticks under the header for a stretch of scrolling (native sticky, so it stays smooth on phones).
+       It plays as it sticks on the way down, and undoes as it sticks again on the way back up. */
+    const start=spTop-85, end=start+(spH-stH);
+    if(!played && y>prevY && y>=start-2) play();
+    else if(played && y<prevY && y<=end-40) undo();
   }
   prevY=y; guard();
 },{passive:true});
-/* the page only listens to the wheel and touch (which slows scrolling) while the diagram is near the screen */
+/* the page only listens to the wheel (which can slow scrolling) while the diagram is near the screen */
 let guarded=false;
 function guard(){
   const near=scrollY < stTop+stH+innerHeight*.5 || holding();
-  if(near && !guarded){ addEventListener('wheel',onWheel,{passive:false}); addEventListener('touchmove',onTouch,{passive:false}); guarded=true; }
-  else if(!near && guarded){ removeEventListener('wheel',onWheel,{passive:false}); removeEventListener('touchmove',onTouch,{passive:false}); guarded=false; }
+  if(near && !guarded){ addEventListener('wheel',onWheel,{passive:false}); guarded=true; }
+  else if(!near && guarded){ removeEventListener('wheel',onWheel,{passive:false}); guarded=false; }
 }
-/* phones and tablets: the same hold. overflow:hidden stops a fling where it is, and a finger drag is ignored,
-   so the page never gets pulled back and never jitters. It lets go the moment the animation settles. */
-function touchHold(){
-  /* iPhones ignore overflow:hidden on a fling that's already moving. Pinning the page body in place
-     (position:fixed, offset by the scroll) stops it dead on every phone. The header is pinned alongside it
-     so it stays visible, and when the hold ends the page is put back exactly where it was. */
-  hold();
-  const y=scrollY, b=document.body, hd=document.querySelector('header.top');
-  b.style.position='fixed'; b.style.top=(-y)+'px'; b.style.left='0'; b.style.right='0'; b.style.width='100%';
-  if(hd){ b.style.paddingTop=hd.offsetHeight+'px'; hd.style.position='fixed'; hd.style.top='0'; hd.style.left='0'; hd.style.right='0'; }
-  (function check(){
-    if(holding()) return requestAnimationFrame(check);
-    b.style.position=b.style.top=b.style.left=b.style.right=b.style.width=b.style.paddingTop='';
-    if(hd) hd.style.position=hd.style.top=hd.style.left=hd.style.right='';
-    window.scrollTo({top:y,behavior:'instant'}); prevY=y;
-  })();
-}
-function onTouch(ev){ if(!wide() && holding() && ev.cancelable) ev.preventDefault(); }
 guard();
 /* a frame that cannot scroll: play once the diagram has been on screen a moment */
 if('IntersectionObserver' in window){
