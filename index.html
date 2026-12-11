@@ -20,7 +20,6 @@
 :root{--display:"Schibsted Grotesk","Helvetica Neue",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--hand:"Caveat","Bradley Hand","Segoe Print",cursive}
 *{box-sizing:border-box}
 html,body{margin:0}
-html{scrollbar-gutter:stable}
 body{background:var(--paper);color:var(--text);font-family:var(--display);font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
 a{color:var(--ink)}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
@@ -638,61 +637,37 @@ function fullY(){ const r=st.getBoundingClientRect(); return Math.max(0, Math.ro
 const jump=y=>{ if(Math.abs(scrollY-y)>1) window.scrollTo({top:y,behavior:'instant'}); };
 /* the lock: overflow hidden stops wheels, trackpads, keys and the scrollbar alike.
    It lasts at least as long as the animation, and until the trackpad's leftover momentum has died out, but never past 2.5s. */
-let locked=false, lockMin=0, lockMax=0, lastWheel=0, lockY=0;
-function lock(){
-  const now=performance.now(); locked=true; lockMin=now+1250; lockMax=now+2500; lockY=scrollY;
-  root.style.overflow='hidden'; document.body.style.overflow='hidden';
-  (function check(){ const t=performance.now();
-    if(t>=lockMax || (t>=lockMin && t-lastWheel>=180)){ locked=false; root.style.overflow=''; document.body.style.overflow=''; return; }
-    requestAnimationFrame(check); })();
-}
-function stepDown(ev){
-  if(!played && scrollY<=fullY()+1){ ev.preventDefault(); play(); lock(); return true; }
-  return false;
-}
-function stepUp(ev,amount){
-  const f=fullY();
-  if(played && scrollY-amount<=f+1){ ev.preventDefault(); jump(Math.min(scrollY,f)); undo(); lock(); return true; }
-  return false;
-}
+/* while the diagram plays or undoes, scrolling slows to a crawl instead of stopping, so the page keeps moving smoothly */
+const SLOW=1300, RATE=.12;
+let slowUntil=0, carry=0;
+const slowing=()=>performance.now()<slowUntil;
+function slowDown(){ slowUntil=performance.now()+SLOW; carry=0; }
+function damp(ev,dy){ ev.preventDefault(); carry+=dy*RATE; const step=Math.trunc(carry); carry-=step; if(step) window.scrollBy(0,step); }
 addEventListener('wheel',ev=>{
-  lastWheel=performance.now();
-  if(locked){ ev.preventDefault(); return; }
-  if(!wide()) return;
-  if(ev.deltaY>0) stepDown(ev); else if(ev.deltaY<0) stepUp(ev,Math.abs(ev.deltaY)*(ev.deltaMode===1?40:1));
+  const dy=ev.deltaY*(ev.deltaMode===1?40:ev.deltaMode===2?innerHeight:1);
+  if(wide() && !slowing()){
+    const f=fullY();
+    if(dy>0 && !played && scrollY<=f+1){ play(); slowDown(); }
+    else if(dy<0 && played && scrollY+dy<=f+1){ undo(); slowDown(); }
+  }
+  if(slowing()) damp(ev,dy);
 },{passive:false});
-addEventListener('keydown',ev=>{
-  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
-  if(locked){ if(['ArrowDown','ArrowUp','PageDown','PageUp',' ','Spacebar','Home','End'].includes(ev.key)) ev.preventDefault(); return; }
-  if(!wide()) return;
-  if(['ArrowDown','PageDown'].includes(ev.key) || (ev.key===' '&&!ev.shiftKey)) stepDown(ev);
-  else if(ev.key==='ArrowUp') stepUp(ev,60);
-  else if(ev.key==='PageUp' || (ev.key===' '&&ev.shiftKey)) stepUp(ev,innerHeight*.8);
-  else if(ev.key==='Home') stepUp(ev,1e9);
-});
-/* anything the wheel and keys missed (dragging the scrollbar, a touch screen) is caught here */
+/* the scrollbar, keys and touch screens: play or undo when the diagram's trigger line is crossed, no slowing */
 let prevY=scrollY;
 addEventListener('scroll',()=>{
-  /* a fling that keeps going after the lock starts is pulled back */
-  if(locked){ if(Math.abs(scrollY-lockY)>1) jump(lockY); prevY=lockY; return; }
   const y=scrollY;
   if(wide()){
-    if(!locked){
-      const f=fullY();
-      if(!played && prevY<=f+1 && y>f+1){ jump(prevY); play(); lock(); return; }
-      if(played && prevY>f+1 && y<=f+1){ jump(f); undo(); lock(); prevY=f; return; }
-    }
-  } else if(!locked){
-    /* phones and tablets: the diagram sits below the headline. When it scrolls into view the page
-       settles it just under the header and holds still while it plays; scrolling back up past it undoes it. */
-    const r=st.getBoundingClientRect(), A=Math.max(0,Math.round(r.top+y-69-10)), downLine=A-innerHeight*.3, upLine=A+r.height*.35;
-    if(!played && y>prevY && y>=downLine && y<=A+r.height*.5){ jump(A); play(); lock(); prevY=A; return; }
-    if(played && y<prevY && y<=upLine && y>=downLine){ jump(Math.min(A,y)); undo(); lock(); prevY=scrollY; return; }
+    const f=fullY();
+    if(!played && prevY<=f+1 && y>f+1 && !slowing()) play();
+    else if(played && prevY>f+1 && y<=f+1 && !slowing()) undo();
+  } else {
+    /* phones and tablets: plays as the diagram comes into view, undoes once you scroll back up above most of it */
+    const r=st.getBoundingClientRect();
+    if(!played && y>prevY && r.top<innerHeight*.5) play();
+    else if(played && y<prevY && r.top>innerHeight*.62) undo();
   }
-  prevY=scrollY;
+  prevY=y;
 },{passive:true});
-/* touch: while locked a finger can't drag the page, and the lock waits for the fling to stop */
-addEventListener('touchmove',ev=>{ lastWheel=performance.now(); if(locked && ev.cancelable) ev.preventDefault(); },{passive:false});
 /* a frame that cannot scroll: play once the diagram has been on screen a moment */
 if('IntersectionObserver' in window){
   io=new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.intersectionRatio>=.6 && root.scrollHeight<=innerHeight+40) setTimeout(play,900); }); },{threshold:[0,.6,1]});
