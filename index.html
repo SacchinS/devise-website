@@ -8,12 +8,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Caveat:wght@500;600;700&display=swap" rel="stylesheet">
-<script>
-/* theme: the visitor's saved choice, otherwise their device setting */
-(()=>{ let t=null; try{ t=localStorage.getItem('devise-theme'); }catch(e){}
-  if(t!=='dark' && t!=='light') t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
-  document.documentElement.dataset.theme=t; })();
-</script>
 <style>
 /* Layout idea: a student's engineering notebook. Graph paper, ink, highlighter, margin notes. Three palettes share one structure. */
 :root{
@@ -22,14 +16,6 @@
   --dark:#16302A; --ondark:#F4F5F2; --ondarkm:#A9BBB2; --darkline:#2A4A40;
   --sticky:#EEE3B8; --pulse:#C98A3A; --frame:#CBD2CA; --dot:#D6DBD4;
   color-scheme:light;
-}
-/* dark mode: same evergreen identity, lifted to a lighter green so it reads on a near-black page */
-html[data-theme="dark"]{
-  --paper:#0E1411; --card:#151D19; --text:#E6EBE8; --muted:#98A49D; --line:#28332E; --grid:#1A231F;
-  --ink:#7FC7A2; --inkh:#9BD6B8; --onink:#0E1411; --hl:#1E3A2D; --onhl:#E6EBE8; --pen:#8DCFAD;
-  --dark:#13271F; --ondark:#E6EBE8; --ondarkm:#9DB3A8; --darkline:#24443A;
-  --frame:#34403A; --dot:#3A4741;
-  color-scheme:dark;
 }
 :root{--display:"Schibsted Grotesk","Helvetica Neue",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--hand:"Caveat","Bradley Hand","Segoe Print",cursive}
 *{box-sizing:border-box}
@@ -54,12 +40,6 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .label{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 
 /* nav */
-.theme{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text);display:grid;place-items:center;cursor:pointer;padding:0}
-.theme:hover{border-color:var(--text)}
-.theme svg{width:18px;height:18px}
-.theme .moon{display:none}
-html[data-theme="dark"] .theme .sun{display:none}
-html[data-theme="dark"] .theme .moon{display:block}
 .top{border-bottom:1px solid var(--line);background:var(--paper);position:sticky;top:0;z-index:50}
 .top .wrap{display:flex;align-items:center;justify-content:space-between;height:68px;gap:16px}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);font-weight:800;font-size:22px;letter-spacing:-.03em}
@@ -103,7 +83,6 @@ h1{font-weight:700;font-size:clamp(40px,4.3vw,62px);line-height:1.02;letter-spac
 .json{background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:12px 14px;font-family:var(--mono);font-size:11.5px;line-height:1.55;color:var(--text);white-space:pre;overflow:hidden;margin:0}
 .json em{font-style:normal;color:var(--pen)}
 .sticky{background:var(--sticky);padding:16px 18px;font-family:var(--hand);font-size:26px;line-height:1.05;color:#2a2618;box-shadow:2px 3px 0 rgba(0,0,0,.12)}
-html[data-theme="dark"] .stage .sticky{background:#E3D7A8}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 2px rgba(22,33,28,.05);padding:13px 15px;display:flex;flex-direction:column}
 .ph{display:flex;justify-content:space-between;align-items:baseline;font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--muted)}
 .big{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:26px;font-weight:600;letter-spacing:-.02em;margin:4px 0 8px}
@@ -331,7 +310,7 @@ details[open] summary::after{content:"−"}
 details p{margin:10px 0 0;color:var(--muted);max-width:62ch}
 
 /* contact */
-.cta{border:1px solid var(--darkline);background:var(--dark);color:var(--ondark);border-radius:16px;padding:56px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:32px;position:relative;overflow:hidden}
+.cta{background:var(--dark);color:var(--ondark);border-radius:16px;padding:56px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:32px;position:relative;overflow:hidden}
 .cta h2{font-weight:700;font-size:clamp(34px,4.2vw,56px);letter-spacing:-.04em;line-height:1.02;max-width:16ch}
 .cta p{color:var(--ondarkm);margin:14px 0 0;max-width:46ch}
 .cta .btn{background:#F4F5F2;color:#16211C;border-color:#F4F5F2}
@@ -356,7 +335,6 @@ footer nav a{color:var(--text);text-decoration:none;font-weight:600}
     </a>
     <nav class="nav" aria-label="Main">
       <a href="#work">Work</a><a href="#process">Process</a><a href="#team">Team</a><a href="#faq">FAQ</a>
-      <button class="theme" type="button" aria-label="Switch to dark mode"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
       <a class="btn" href="#contact">Start a sprint</a>
     </nav>
   </div>
@@ -749,15 +727,6 @@ kick();
   groups.forEach(([sel,cols])=>{ document.querySelectorAll(sel).forEach((el,i)=>{ el.classList.add('fx'); el.style.setProperty('--fd',(cols?(i%cols)*.08:0)+'s');
     const r=el.getBoundingClientRect(); if(r.top<innerHeight) el.classList.add('in'); else io.observe(el); }); });
   document.documentElement.classList.add('fxon');
-})();
-</script>
-<script>
-/* theme toggle: remembers the choice; with no choice, follows the device as it changes */
-(()=>{ const root=document.documentElement, btn=document.querySelector('.theme');
-  const label=()=>btn.setAttribute('aria-label', root.dataset.theme==='dark'?'Switch to light mode':'Switch to dark mode');
-  label();
-  btn.addEventListener('click',()=>{ root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'; try{ localStorage.setItem('devise-theme',root.dataset.theme); }catch(e){} label(); });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',e=>{ let saved=null; try{ saved=localStorage.getItem('devise-theme'); }catch(_){} if(!saved){ root.dataset.theme=e.matches?'dark':'light'; label(); } });
 })();
 </script>
 </body>
