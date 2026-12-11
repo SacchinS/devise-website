@@ -639,10 +639,11 @@ const jump=y=>{ if(Math.abs(scrollY-y)>1) window.scrollTo({top:y,behavior:'insta
    It lasts at least as long as the animation, and until the trackpad's leftover momentum has died out, but never past 2.5s. */
 /* laptops and desktops: while the diagram plays or undoes, the page holds still.
    Only the wheel and keys are stopped (nothing is pulled back), so there is no jitter.
-   The hold lasts until the animation finishes and the trackpad's leftover momentum has stopped, at most 1.8s. */
+   The hold ends as soon as the animation finishes. */
 let holdMin=0, holdMax=0, lastWheel=0;
-const holding=()=>{ const t=performance.now(); return t<holdMax && (t<holdMin || t-lastWheel<150); };
-function hold(){ const t=performance.now(); holdMin=t+1150; holdMax=t+1800; }
+/* released the moment the animation settles (under a second), never later */
+const holding=()=>{ const t=performance.now(); return t<holdMax && (t<holdMin || Math.abs(T-p)>.03); };
+function hold(){ const t=performance.now(); holdMin=t+250; holdMax=t+1000; }
 addEventListener('wheel',ev=>{
   const dy=ev.deltaY*(ev.deltaMode===1?40:ev.deltaMode===2?innerHeight:1);
   const wasHolding=holding(); lastWheel=performance.now();
