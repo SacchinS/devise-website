@@ -741,9 +741,11 @@ kick();
 (()=>{
   if(!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   const groups=['#build .scope-top>*','#build .offer>div','#process .proc-l>*','#process .tl li','#work .h2','#work .lede','#work .pj','#team .h2','#team .mem','#faq .h2','#faq details','#contact .cta','footer .wrap'];
-  const io=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } }),{rootMargin:'0px 0px -8% 0px',threshold:.12});
+  /* only fades on the way down: anything already above the screen (scrolled past, or skipped by a jump) just appears */
+  const show=(el,instant)=>{ if(instant) el.style.transition='none'; el.classList.add('in'); io.unobserve(el); };
+  const io=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting) show(e.target,false); else if(e.boundingClientRect.top<0) show(e.target,true); }),{rootMargin:'0px 0px -8% 0px',threshold:[0,.12]});
   groups.forEach(sel=>{ document.querySelectorAll(sel).forEach((el,i)=>{ el.classList.add('fx'); el.style.setProperty('--fd',Math.min(i,5)*.07+'s');
-    const r=el.getBoundingClientRect(); if(r.top<innerHeight && r.bottom>0) el.classList.add('in'); else io.observe(el); }); });
+    const r=el.getBoundingClientRect(); if(r.top<innerHeight) el.classList.add('in'); else io.observe(el); }); });
   document.documentElement.classList.add('fxon');
 })();
 </script>
