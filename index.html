@@ -632,8 +632,9 @@ function layout(){
 }
 layout(); paintT();
 const wide=()=>innerWidth>=981 && root.classList.contains('pinned');
-/* the furthest down the page can sit with the whole diagram on screen */
-function fullY(){ return Math.max(0, Math.round(st.getBoundingClientRect().top+scrollY-69-12)); }
+/* the trigger line: the scroll position where about a third of the diagram has gone under the header.
+   Above it the diagram counts as on screen, so scrolling back up undoes it well before the very top. */
+function fullY(){ const r=st.getBoundingClientRect(); return Math.max(0, Math.round(r.top+scrollY-69+r.height*.35)); }
 const jump=y=>{ if(Math.abs(scrollY-y)>1) window.scrollTo({top:y,behavior:'instant'}); };
 /* the lock: overflow hidden stops wheels, trackpads, keys and the scrollbar alike.
    It lasts at least as long as the animation, and until the trackpad's leftover momentum has died out, but never past 2.5s. */
