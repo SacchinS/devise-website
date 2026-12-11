@@ -20,6 +20,11 @@
 :root{--display:"Schibsted Grotesk","Helvetica Neue",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;--hand:"Caveat","Bradley Hand","Segoe Print",cursive}
 *{box-sizing:border-box}
 html,body{margin:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+/* sections fade up as they come into view (only when JavaScript is on, and not for reduced motion) */
+.fxon .fx{opacity:0;translate:0 22px;transition:opacity .7s ease var(--fd,0s),translate .8s cubic-bezier(.2,.7,.2,1) var(--fd,0s)}
+.fxon .fx.in{opacity:1;translate:0 0}
+@media (prefers-reduced-motion:reduce){.fxon .fx{opacity:1;translate:none;transition:none}}
 body{background:var(--paper);color:var(--text);font-family:var(--display);font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
 a{color:var(--ink)}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
@@ -604,8 +609,8 @@ const pickL=()=>innerWidth<640?LN:LW;
 let L=pickL();
 const pcs=[...st.querySelectorAll('.pc')].map((el,i)=>{const s={el,cfg:L[el.dataset.k],d:i*.07,rx:0,ry:0,vx:0,vy:0,tx:0,ty:0,raw:el.querySelector('.raw'),dev:el.querySelector('.dev')};
   el.style.width=s.cfg.w+'%'; el.style.height=s.cfg.h+'%'; el.style.zIndex=10+i;
-  el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect(); s.tx=((e.clientY-r.top)/r.height-.5)*-12; s.ty=((e.clientX-r.left)/r.width-.5)*12;});
-  el.addEventListener('pointerleave',()=>{s.tx=0;s.ty=0;}); return s;});
+  el.addEventListener('pointermove',e=>{const r=el.getBoundingClientRect(); s.tx=((e.clientY-r.top)/r.height-.5)*-12; s.ty=((e.clientX-r.left)/r.width-.5)*12; kick();});
+  el.addEventListener('pointerleave',()=>{s.tx=0;s.ty=0; kick();}); return s;});
 const bars=document.getElementById('bars'), tip=document.getElementById('tip');
 [6120,6840,7010,7460,8120,8390,9050,9880,10410,11020,11760,12480].forEach((v,i)=>{const b=document.createElement('button'); b.style.height=(v/12480*100)+'%'; b.setAttribute('aria-label','Week '+(i+1)+': '+v.toLocaleString());
   const on=()=>{tip.textContent='WK '+String(i+1).padStart(2,'0')+' · '+v.toLocaleString(); tip.style.left=(b.offsetLeft+b.offsetWidth/2)+'px'; tip.style.top=(bars.clientHeight-b.offsetHeight)+'px'; tip.style.opacity=1;};
@@ -619,8 +624,8 @@ let io=null;
 /* scrolling plays the diagram, and scrolling back up undoes it. On wide screens the page locks while it runs. */
 let played=false;
 function paintT(){ lr.classList.toggle('act',T<.5); ld.classList.toggle('act',T>=.5); progF.style.width=(T*100)+'%'; }
-function play(){ if(played) return; played=true; T=1; paintT(); }
-function undo(){ if(!played) return; played=false; T=0; paintT(); }
+function play(){ if(played) return; played=true; T=1; paintT(); kick(); }
+function undo(){ if(!played) return; played=false; T=0; paintT(); kick(); }
 function layout(){
   root.classList.remove('pinned');
   if(innerWidth<981) return;
@@ -633,7 +638,11 @@ layout(); paintT();
 const wide=()=>innerWidth>=981 && root.classList.contains('pinned');
 /* the trigger line: the scroll position where about a third of the diagram has gone under the header.
    Above it the diagram counts as on screen, so scrolling back up undoes it well before the very top. */
-function fullY(){ const r=st.getBoundingClientRect(); return Math.max(0, Math.round(r.top+scrollY-69+r.height*.35)); }
+/* the diagram's position on the page, measured once per layout instead of on every scroll */
+let stTop=0, stH=0;
+function measure(){ const r=st.getBoundingClientRect(); stTop=r.top+scrollY; stH=r.height; }
+function fullY(){ return Math.max(0, Math.round(stTop-69+stH*.35)); }
+measure(); addEventListener('load',measure); if(document.fonts) document.fonts.ready.then(measure);
 const jump=y=>{ if(Math.abs(scrollY-y)>1) window.scrollTo({top:y,behavior:'instant'}); };
 /* the lock: overflow hidden stops wheels, trackpads, keys and the scrollbar alike.
    It lasts at least as long as the animation, and until the trackpad's leftover momentum has died out, but never past 2.5s. */
@@ -644,7 +653,7 @@ let holdMin=0, holdMax=0, lastWheel=0;
 /* released the moment the animation settles (under a second), never later */
 const holding=()=>{ const t=performance.now(); return t<holdMax && (t<holdMin || Math.abs(T-p)>.03); };
 function hold(){ const t=performance.now(); holdMin=t+250; holdMax=t+1000; }
-addEventListener('wheel',ev=>{
+function onWheel(ev){
   const dy=ev.deltaY*(ev.deltaMode===1?40:ev.deltaMode===2?innerHeight:1);
   const wasHolding=holding(); lastWheel=performance.now();
   if(wasHolding){ ev.preventDefault(); return; }
@@ -652,7 +661,7 @@ addEventListener('wheel',ev=>{
   const f=fullY();
   if(dy>0 && !played && scrollY<=f+1){ play(); hold(); ev.preventDefault(); }
   else if(dy<0 && played && scrollY+dy<=f+1){ undo(); hold(); ev.preventDefault(); }
-},{passive:false});
+}
 addEventListener('keydown',ev=>{
   if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   const keys=['ArrowDown','ArrowUp','PageDown','PageUp',' ','Spacebar','Home','End'];
@@ -675,7 +684,7 @@ addEventListener('scroll',()=>{
   } else {
     /* phones and tablets: the raw sketch stays until the whole diagram is on screen (its top near the header),
        then it plays and holds. Scrolling back up until the whole diagram is on screen again undoes it and holds. */
-    const r=st.getBoundingClientRect(), inView=r.bottom>innerHeight*.5 && r.top<innerHeight*.5;
+    const rt=stTop-y, rb=rt+stH, r={top:rt,bottom:rb}, inView=rb>innerHeight*.5 && rt<innerHeight*.5;
     if(!holding()){
       if(!played && y>prevY && r.top<=69+40 && inView){ play(); touchHold(); }
       else if(!played && y>prevY && r.bottom<innerHeight*.5) play();          /* flung far past it: just switch, no hold */
@@ -683,23 +692,31 @@ addEventListener('scroll',()=>{
       else if(played && y<prevY && r.top>=innerHeight*.5) undo();
     }
   }
-  prevY=y;
+  prevY=y; guard();
 },{passive:true});
+/* the page only listens to the wheel and touch (which slows scrolling) while the diagram is near the screen */
+let guarded=false;
+function guard(){
+  const near=scrollY < stTop+stH+innerHeight*.5 || holding();
+  if(near && !guarded){ addEventListener('wheel',onWheel,{passive:false}); addEventListener('touchmove',onTouch,{passive:false}); guarded=true; }
+  else if(!near && guarded){ removeEventListener('wheel',onWheel,{passive:false}); removeEventListener('touchmove',onTouch,{passive:false}); guarded=false; }
+}
 /* phones and tablets: the same hold. overflow:hidden stops a fling where it is, and a finger drag is ignored,
    so the page never gets pulled back and never jitters. It lets go the moment the animation settles. */
 function touchHold(){
   hold(); root.style.overflow='hidden';
   (function check(){ if(holding()) return requestAnimationFrame(check); root.style.overflow=''; })();
 }
-addEventListener('touchmove',ev=>{ if(!wide() && holding() && ev.cancelable) ev.preventDefault(); },{passive:false});
+function onTouch(ev){ if(!wide() && holding() && ev.cancelable) ev.preventDefault(); }
+guard();
 /* a frame that cannot scroll: play once the diagram has been on screen a moment */
 if('IntersectionObserver' in window){
   io=new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.intersectionRatio>=.6 && root.scrollHeight<=innerHeight+40) setTimeout(play,900); }); },{threshold:[0,.6,1]});
   io.observe(st);
 }
-addEventListener('resize',()=>{const n=pickL(); if(n!==L){L=n; pcs.forEach(p=>{p.cfg=L[p.el.dataset.k]; p.el.style.width=p.cfg.w+'%'; p.el.style.height=p.cfg.h+'%';});}});
+addEventListener('resize',()=>{const n=pickL(); if(n!==L){L=n; pcs.forEach(p=>{p.cfg=L[p.el.dataset.k]; p.el.style.width=p.cfg.w+'%'; p.el.style.height=p.cfg.h+'%';}); kick();}});
 let lastW=innerWidth;
-addEventListener('resize',()=>{ if(innerWidth===lastW && matchMedia('(pointer:coarse)').matches) return; lastW=innerWidth; layout(); });
+addEventListener('resize',()=>{ if(innerWidth===lastW && matchMedia('(pointer:coarse)').matches) return; lastW=innerWidth; layout(); measure(); guard(); });
 function frame(now){
   const dt=Math.min(.033,(now-last)/1000); last=now;
   if(RM){p=T;v=0;} else { const a=14*(T-p)-7.5*v; v+=a*dt; p+=v*dt; }
@@ -709,9 +726,25 @@ function frame(now){
     s.el.style.transform='rotate('+lerp(rr,dr,e)+'deg) rotateX('+s.rx.toFixed(2)+'deg) rotateY('+s.ry.toFixed(2)+'deg)';
     const f=clamp((q-.35)/.3,0,1); s.raw.style.opacity=1-f; s.dev.style.opacity=f; s.dev.style.transform='scale('+lerp(.96,1,f)+')'; s.el.classList.toggle('live',f>.6); });
   extag.style.opacity=clamp(p*1.4-.3,0,1);
+  /* stop drawing once everything has settled, so the page isn't repainting the diagram while you scroll */
+  const still=Math.abs(T-p)<.0005 && Math.abs(v)<.0005 && pcs.every(s=>Math.abs(s.rx-s.tx*(1-clamp((p-s.d)/(1-.21),0,1)))<.02 && Math.abs(s.ry-s.ty*(1-clamp((p-s.d)/(1-.21),0,1)))<.02 && Math.abs(s.vx)<.02 && Math.abs(s.vy)<.02);
+  if(still){ running=false; return; }
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+let running=false;
+function kick(){ if(running) return; running=true; last=performance.now(); requestAnimationFrame(frame); }
+kick();
+})();
+</script>
+<script>
+/* fade sections in as they scroll into view; grids stagger their items a little */
+(()=>{
+  if(!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const groups=['#build .scope-top>*','#build .offer>div','#process .proc-l>*','#process .tl li','#work .h2','#work .lede','#work .pj','#team .h2','#team .mem','#faq .h2','#faq details','#contact .cta','footer .wrap'];
+  const io=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } }),{rootMargin:'0px 0px -8% 0px',threshold:.12});
+  groups.forEach(sel=>{ document.querySelectorAll(sel).forEach((el,i)=>{ el.classList.add('fx'); el.style.setProperty('--fd',Math.min(i,5)*.07+'s');
+    const r=el.getBoundingClientRect(); if(r.top<innerHeight && r.bottom>0) el.classList.add('in'); else io.observe(el); }); });
+  document.documentElement.classList.add('fxon');
 })();
 </script>
 </body>
