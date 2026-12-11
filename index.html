@@ -674,13 +674,24 @@ addEventListener('scroll',()=>{
     else if(played && prevY>f+1 && y<=f+1 && !slowing()) undo();
   } else {
     /* phones and tablets: the raw sketch stays until the whole diagram is on screen (its top near the header),
-       then it plays. Scrolling back up past most of it undoes it, so the sketch is there again on the way down. */
-    const r=st.getBoundingClientRect();
-    if(!played && y>prevY && (r.top<=69+40 || r.bottom<innerHeight*.5)) play();
-    else if(played && y<prevY && r.top>innerHeight*.62) undo();
+       then it plays and holds. Scrolling back up until the whole diagram is on screen again undoes it and holds. */
+    const r=st.getBoundingClientRect(), inView=r.bottom>innerHeight*.5 && r.top<innerHeight*.5;
+    if(!holding()){
+      if(!played && y>prevY && r.top<=69+40 && inView){ play(); touchHold(); }
+      else if(!played && y>prevY && r.bottom<innerHeight*.5) play();          /* flung far past it: just switch, no hold */
+      else if(played && y<prevY && r.top>=69-10 && r.top<innerHeight*.5){ undo(); touchHold(); }
+      else if(played && y<prevY && r.top>=innerHeight*.5) undo();
+    }
   }
   prevY=y;
 },{passive:true});
+/* phones and tablets: the same hold. overflow:hidden stops a fling where it is, and a finger drag is ignored,
+   so the page never gets pulled back and never jitters. It lets go the moment the animation settles. */
+function touchHold(){
+  hold(); root.style.overflow='hidden'; document.body.style.overflow='hidden';
+  (function check(){ if(holding()) return requestAnimationFrame(check); root.style.overflow=''; document.body.style.overflow=''; })();
+}
+addEventListener('touchmove',ev=>{ if(!wide() && holding() && ev.cancelable) ev.preventDefault(); },{passive:false});
 /* a frame that cannot scroll: play once the diagram has been on screen a moment */
 if('IntersectionObserver' in window){
   io=new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.intersectionRatio>=.6 && root.scrollHeight<=innerHeight+40) setTimeout(play,900); }); },{threshold:[0,.6,1]});
