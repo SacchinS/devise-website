@@ -688,8 +688,8 @@ addEventListener('scroll',()=>{
 /* phones and tablets: the same hold. overflow:hidden stops a fling where it is, and a finger drag is ignored,
    so the page never gets pulled back and never jitters. It lets go the moment the animation settles. */
 function touchHold(){
-  hold(); root.style.overflow='hidden'; document.body.style.overflow='hidden';
-  (function check(){ if(holding()) return requestAnimationFrame(check); root.style.overflow=''; document.body.style.overflow=''; })();
+  hold(); root.style.overflow='hidden';
+  (function check(){ if(holding()) return requestAnimationFrame(check); root.style.overflow=''; })();
 }
 addEventListener('touchmove',ev=>{ if(!wide() && holding() && ev.cancelable) ev.preventDefault(); },{passive:false});
 /* a frame that cannot scroll: play once the diagram has been on screen a moment */
